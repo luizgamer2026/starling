@@ -260,9 +260,17 @@ fn key_code_to_char(code: KeyCode) -> Option<char> {
         KeyCode::Digit9 | KeyCode::Numpad9 => Some('9'),
         KeyCode::Space => Some(' '),
         KeyCode::Minus | KeyCode::NumpadSubtract => Some('-'),
+        KeyCode::Equal | KeyCode::NumpadAdd => Some('='),
+        KeyCode::BracketLeft => Some('['),
+        KeyCode::BracketRight => Some(']'),
+        KeyCode::Backslash | KeyCode::IntlBackslash | KeyCode::IntlYen => Some('\\\\'),
+        KeyCode::Semicolon => Some(';'),
+        KeyCode::Quote => Some('\\''),
+        KeyCode::Backquote => Some('`'),
         KeyCode::Period | KeyCode::NumpadDecimal => Some('.'),
         KeyCode::Comma => Some(','),
         KeyCode::Slash | KeyCode::NumpadDivide => Some('/'),
+        KeyCode::NumpadMultiply => Some('*'),
         _ => None,
     }
 }
@@ -8823,5 +8831,40 @@ mod tests {
     #[test]
     fn a_release_without_ownership_stays_with_the_game() {
         assert_eq!(aux_mouse_phase(false, false, true), None);
+    }
+}
+
+
+#[cfg(test)]
+mod preset_keyboard_character_tests {
+    use super::key_code_to_char;
+    use winit::keyboard::KeyCode;
+
+    #[test]
+    fn hardware_keyboard_maps_common_unshifted_punctuation() {
+        let cases = [
+            (KeyCode::Minus, '-'),
+            (KeyCode::Equal, '='),
+            (KeyCode::BracketLeft, '['),
+            (KeyCode::BracketRight, ']'),
+            (KeyCode::Backslash, '\\\\'),
+            (KeyCode::Semicolon, ';'),
+            (KeyCode::Quote, '\\''),
+            (KeyCode::Backquote, '`'),
+            (KeyCode::Comma, ','),
+            (KeyCode::Period, '.'),
+            (KeyCode::Slash, '/'),
+        ];
+        for (code, expected) in cases {
+            assert_eq!(key_code_to_char(code), Some(expected), "{code:?}");
+        }
+    }
+
+    #[test]
+    fn keypad_arithmetic_keys_map_to_their_characters() {
+        assert_eq!(key_code_to_char(KeyCode::NumpadAdd), Some('='));
+        assert_eq!(key_code_to_char(KeyCode::NumpadSubtract), Some('-'));
+        assert_eq!(key_code_to_char(KeyCode::NumpadMultiply), Some('*'));
+        assert_eq!(key_code_to_char(KeyCode::NumpadDivide), Some('/'));
     }
 }
