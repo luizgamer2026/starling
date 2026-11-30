@@ -161,10 +161,12 @@ public class StarlingActivity extends NativeActivity {
             new InputManager.InputDeviceListener() {
                 private void updateKeyboard(int deviceId) {
                     InputDevice device = InputDevice.getDevice(deviceId);
-                    if (device != null && device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_NONE) {
+                    boolean isKeyboard = device != null
+                            && device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_NONE;
+                    if (isKeyboard) {
                         keyboardDeviceIds.add(deviceId);
-                    } else {
-                        keyboardDeviceIds.remove(deviceId);
+                    } else if (keyboardDeviceIds.remove(deviceId)) {
+                        onKeyboardRemoved(deviceId);
                     }
                 }
                 @Override public void onInputDeviceAdded(int deviceId) {
