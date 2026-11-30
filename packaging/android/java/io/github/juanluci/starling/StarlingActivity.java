@@ -320,10 +320,10 @@ public class StarlingActivity extends NativeActivity {
             inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         }
         if (inputManager != null) {
+            inputManager.registerInputDeviceListener(inputDeviceListener, null);
             for (int deviceId : inputManager.getInputDeviceIds()) {
                 inputDeviceListener.onInputDeviceAdded(deviceId);
             }
-            inputManager.registerInputDeviceListener(inputDeviceListener, null);
         }
         displayPreferences.listen(true);
         displayPreferences.layout();
