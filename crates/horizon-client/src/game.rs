@@ -9163,22 +9163,19 @@ impl Game<'_> {
         {
             // Android reports removals on the UI thread; drain them on the game thread.
             for device_id in crate::android::take_removed_keyboards() {
-                if let Some(keys) = self.android_physical_keys.remove(&device_id) {
-                    for key in keys {
-                        let held_elsewhere = self.android_physical_keys
-                            .values()
-                            .any(|device_keys| device_keys.contains(&key));
-                        if !held_elsewhere {
-                            self.physical_keys.remove(&key);
-                            self.rejected_keys.remove(&key);
-                            if let Err(error) = self.mapped_key_event(key, false, false) {
-                                log::warn!("could not release key {key:?} from disconnected keyboard: {error}");
-                            }
-                        }
+                let released = release_android_keyboard(
+                    &mut self.android_physical_keys,
+                    &mut self.physical_keys,
+                    device_id,
+                );
+                for key in released {
+                    self.rejected_keys.remove(&key);
+                    if let Err(error) = self.mapped_key_event(key, false, false) {
+                        log::warn!("could not release key {key:?} from disconnected keyboard: {error}");
                     }
-                    let modifiers = horizon_client::input_mode::held_modifiers(&self.physical_keys);
-                    self.update_modifiers(modifiers);
                 }
+                let modifiers = horizon_client::input_mode::held_modifiers(&self.physical_keys);
+                self.update_modifiers(modifiers);
             }
         }
 
@@ -9191,31 +9188,13 @@ impl Game<'_> {
         let suppress_shared_release =
             if let WindowEvent::KeyboardInput { device_id, event: key_event, .. } = &event {
                 if let PhysicalKey::Code(key) = key_event.physical_key {
-                    let id = device_id.android_raw_id();
-                    if key_event.state == ElementState::Pressed {
-                        self.android_physical_keys.entry(id).or_default().insert(key);
-                        self.physical_keys.insert(key);
-                        false
-                    } else {
-                        let remove_device = if let Some(keys) = self.android_physical_keys.get_mut(&id) {
-                            keys.remove(&key);
-                            keys.is_empty()
-                        } else {
-                            false
-                        };
-                        if remove_device {
-                            self.android_physical_keys.remove(&id);
-                        }
-                        let held_elsewhere = self.android_physical_keys
-                            .values()
-                            .any(|device_keys| device_keys.contains(&key));
-                        if held_elsewhere {
-                            true
-                        } else {
-                            self.physical_keys.remove(&key);
-                            false
-                        }
-                    }
+                    track_android_keyboard_key(
+                        &mut self.android_physical_keys,
+                        &mut self.physical_keys,
+                        device_id.android_raw_id(),
+                        key,
+                        key_event.state == ElementState::Pressed,
+                    )
                 } else {
                     false
                 }
@@ -12011,6 +11990,94 @@ fn write_level_for_role(
 }
 
 const MOBILE_PLATFORM: bool = cfg!(target_os = "android");
+
+/// Track one Android keyboard's physical key. Returns true when its release must be
+/// suppressed because another keyboard still holds the same key.
+fn track_android_keyboard_key(
+    by_device: &mut HashMap<i32, HashSet<KeyCode>>,
+    physical: &mut HashSet<KeyCode>,
+    device_id: i32,
+    key: KeyCode,
+    pressed: bool,
+) -> bool {
+    if pressed {
+        by_device.entry(device_id).or_default().insert(key);
+        physical.insert(key);
+        return false;
+    }
+
+    let remove_device = if let Some(keys) = by_device.get_mut(&device_id) {
+        keys.remove(&key);
+        keys.is_empty()
+    } else {
+        false
+    };
+    if remove_device {
+        by_device.remove(&device_id);
+    }
+    let held_elsewhere = by_device.values().any(|keys| keys.contains(&key));
+    if held_elsewhere {
+        true
+    } else {
+        physical.remove(&key);
+        false
+    }
+}
+
+/// Remove one disconnected keyboard and return only keys no remaining keyboard holds.
+fn release_android_keyboard(
+    by_device: &mut HashMap<i32, HashSet<KeyCode>>,
+    physical: &mut HashSet<KeyCode>,
+    device_id: i32,
+) -> Vec<KeyCode> {
+    let Some(keys) = by_device.remove(&device_id) else {
+        return Vec::new();
+    };
+    keys.into_iter()
+        .filter(|key| {
+            let held_elsewhere = by_device.values().any(|other| other.contains(key));
+            if !held_elsewhere {
+                physical.remove(key);
+            }
+            !held_elsewhere
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod android_keyboard_state_tests {
+    use super::*;
+
+    #[test]
+    fn releasing_one_keyboard_keeps_a_shared_key_held() {
+        let key = KeyCode::KeyW;
+        let mut devices = HashMap::new();
+        let mut physical = HashSet::new();
+        assert!(!track_android_keyboard_key(&mut devices, &mut physical, 10, key, true));
+        assert!(!track_android_keyboard_key(&mut devices, &mut physical, 20, key, true));
+        assert!(track_android_keyboard_key(&mut devices, &mut physical, 10, key, false));
+        assert!(physical.contains(&key));
+        assert_eq!(release_android_keyboard(&mut devices, &mut physical, 20), vec![key]);
+        assert!(!physical.contains(&key));
+    }
+
+    #[test]
+    fn disconnect_releases_only_keys_not_held_by_another_keyboard() {
+        let mut devices = HashMap::new();
+        let mut physical = HashSet::new();
+        let shared = KeyCode::Space;
+        let unique = KeyCode::KeyA;
+        track_android_keyboard_key(&mut devices, &mut physical, 1, shared, true);
+        track_android_keyboard_key(&mut devices, &mut physical, 1, unique, true);
+        track_android_keyboard_key(&mut devices, &mut physical, 2, shared, true);
+        assert_eq!(
+            release_android_keyboard(&mut devices, &mut physical, 1),
+            vec![unique]
+        );
+        assert!(physical.contains(&shared));
+        assert!(!physical.contains(&unique));
+    }
+}
 impl Game<'_> {
     fn mobile_holds_key(&self, _value: KeyCode, _pressed: bool) -> bool {
         #[cfg(target_os = "android")]
