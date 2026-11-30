@@ -42,7 +42,12 @@ LABEL = "Starling"
 # StarlingPreview) and its own sign-in and game files. Preview is what starling-client/starling's
 # CI builds, signed with that repository's test key: the release key stays out of it.
 DEV_SUFFIX = ".dev"
-VARIANTS = {"dev": (DEV_SUFFIX, " Dev"), "preview": (".preview", " Preview")}
+VARIANTS = {
+    "dev": (DEV_SUFFIX, " Dev"),
+    "preview": (".preview", " Preview"),
+    # A separately installable Rust Client build; leaves the Starling release untouched.
+    "rust-client": (".rustclient", " Rust Client"),
+}
 VERSION_NAME = "0.9.0"
 VERSION_CODE = 14
 MIN_SDK = 26  # AAudio (cpal)
@@ -521,6 +526,10 @@ def main():
         "--preview", action="store_true",
         help=f"Starling Preview ({APPLICATION_ID}{VARIANTS['preview'][0]}), the organisation's CI build",
     )
+    parser.add_argument(
+        "--rust-client", action="store_true",
+        help=f"Rust Client ({APPLICATION_ID}{VARIANTS['rust-client'][0]}), installed beside Starling",
+    )
     parser.add_argument("--abi", choices=TARGETS, default=ABI, help="Android ABI (default: arm64-v8a)")
     args = parser.parse_args()
     triple, _, _ = TARGETS[args.abi]
@@ -559,7 +568,10 @@ def main():
         # builds (--library-only) don't need one.
         shutil.copyfile(built, out / f"lib{LIBRARY}-symbols.so")
 
-    variant = "dev" if args.dev else "preview" if args.preview else None
+    selected = [name for name, enabled in (("dev", args.dev), ("preview", args.preview), ("rust-client", args.rust_client)) if enabled]
+    if len(selected) > 1:
+        parser.error("--dev, --preview and --rust-client are mutually exclusive")
+    variant = selected[0] if selected else None
     link_resources(
         tool(build_tools, "aapt2"), android_jar, out, assets(out, args.abi), variant, args.abi
     )
@@ -576,7 +588,9 @@ def main():
     add_code(out / "base.apk", libraries, dex, out / "unsigned.apk", args.abi)
     aligned = out / "aligned.apk"
     run(tool(build_tools, "zipalign"), "-P", "16", "-f", "4", out / "unsigned.apk", aligned)
-    apk = out / f"starling{'-' + variant if variant else ''}-{VERSION_NAME}-{args.abi}.apk"
+    apk_name = "rust-client" if variant == "rust-client" else "starling"
+    apk_variant = "" if variant == "rust-client" else f"-{variant}" if variant else ""
+    apk = out / f"{apk_name}{apk_variant}-{VERSION_NAME}-{args.abi}.apk"
     sign(build_tools, aligned, apk, out)
     print(apk)
     if args.zip:
