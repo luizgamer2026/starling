@@ -497,7 +497,7 @@ mod tests {
     #[test]
     fn symbols_layer_emits_every_symbol_and_shift_does_not_corrupt_symbols() {
         let expected = [
-            "1234567890",
+            "!@#$%^&*()",
             "/\\_=+[]{}|",
             ";:\"<>?~`§°",
             "éèàçùüöäßñ",
