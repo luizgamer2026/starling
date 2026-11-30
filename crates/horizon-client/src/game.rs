@@ -9191,8 +9191,7 @@ impl Game<'_> {
                 device_id,
                 event: key_event,
                 ..
-            } = &event
-            {
+            } = &event {
                 if let PhysicalKey::Code(key) = key_event.physical_key {
                     track_android_keyboard_key(
                         &mut self.android_physical_keys,
@@ -12082,7 +12081,10 @@ mod android_keyboard_state_tests {
             false,
         ));
         assert!(physical.contains(&key));
-        assert_eq!(release_android_keyboard(&mut devices, &mut physical, 20), vec![key]);
+        assert_eq!(
+            release_android_keyboard(&mut devices, &mut physical, 20),
+            vec![key]
+        );
         assert!(!physical.contains(&key));
     }
 
