@@ -260,7 +260,8 @@ fn key_code_to_char(code: KeyCode) -> Option<char> {
         KeyCode::Digit9 | KeyCode::Numpad9 => Some('9'),
         KeyCode::Space => Some(' '),
         KeyCode::Minus | KeyCode::NumpadSubtract => Some('-'),
-        KeyCode::Equal | KeyCode::NumpadAdd => Some('='),
+        KeyCode::Equal => Some('='),
+        KeyCode::NumpadAdd => Some('+'),
         KeyCode::BracketLeft => Some('['),
         KeyCode::BracketRight => Some(']'),
         KeyCode::Backslash | KeyCode::IntlBackslash | KeyCode::IntlYen => Some('\\'),
@@ -8862,7 +8863,7 @@ mod preset_keyboard_character_tests {
 
     #[test]
     fn keypad_arithmetic_keys_map_to_their_characters() {
-        assert_eq!(key_code_to_char(KeyCode::NumpadAdd), Some('='));
+        assert_eq!(key_code_to_char(KeyCode::NumpadAdd), Some('+'));
         assert_eq!(key_code_to_char(KeyCode::NumpadSubtract), Some('-'));
         assert_eq!(key_code_to_char(KeyCode::NumpadMultiply), Some('*'));
         assert_eq!(key_code_to_char(KeyCode::NumpadDivide), Some('/'));
