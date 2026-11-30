@@ -9221,7 +9221,9 @@ impl Game<'_> {
             self.modifiers = winit::keyboard::ModifiersState::empty();
             self.physical_keys.clear();
             #[cfg(target_os = "android")]
-            self.android_physical_keys.clear();
+            if self.control.is_none() {
+                self.android_physical_keys.clear();
+            }
             self.physical_buttons.clear();
             self.drag_button = None;
         }
