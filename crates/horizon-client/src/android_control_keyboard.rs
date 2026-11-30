@@ -36,6 +36,23 @@ enum Key {
 /// A row of keys and their widths in key units (every row is 10 wide).
 type Row = &'static [(Key, f32)];
 
+const KEY_UNIT: f32 = 50.0;
+const KEY_GAP: f32 = 6.0;
+const KEY_HEIGHT: f32 = 38.0;
+const KEY_ROWS: f32 = 5.0;
+const HINTS_HEIGHT: f32 = 24.0;
+const PANEL_PADDING: f32 = 30.0;
+const KEYBOARD_WIDTH: f32 = 10.0 * KEY_UNIT + 9.0 * KEY_GAP;
+const KEYBOARD_HEIGHT: f32 =
+    KEY_ROWS * KEY_HEIGHT + (KEY_ROWS - 1.0) * KEY_GAP + HINTS_HEIGHT + PANEL_PADDING;
+
+fn keyboard_origin(width: f32, height: f32, at_top: bool) -> (f32, f32) {
+    (
+        ((width - KEYBOARD_WIDTH) / 2.0).round(),
+        if at_top { 16.0 } else { height - KEYBOARD_HEIGHT - 16.0 },
+    )
+}
+
 const fn c(ch: char) -> (Key, f32) {
     (Key::Char(ch), 1.0)
 }
@@ -274,16 +291,14 @@ impl Keyboard {
 
     /// Touch the same key rectangles used by draw, in Ui coordinates.
     pub fn touch(&mut self, width: f32, height: f32, at_top: bool, p: [f32; 2]) -> Option<Output> {
-        let x0 = ((width - 554.0) / 2.0).round();
-        // Match draw(): 5 rows × 38 px + 4 gaps × 6 px + 24 px hints + 30 px padding.
-        let y0 = if at_top { 16.0 } else { height - 268.0 - 16.0 };
+        let (x0, y0) = keyboard_origin(width, height, at_top);
         for (r, row) in self.rows().iter().enumerate() {
             for (c, (_, units)) in row.iter().enumerate() {
                 let (left, _) = Self::span(row, c);
-                let x = x0 + left * 56.0;
-                let y = y0 + r as f32 * 44.0;
-                let w = units * 50.0 + (units - 1.0) * 6.0;
-                if (x..x + w).contains(&p[0]) && (y..y + 38.0).contains(&p[1]) {
+                let x = x0 + left * (KEY_UNIT + KEY_GAP);
+                let y = y0 + r as f32 * (KEY_HEIGHT + KEY_GAP);
+                let w = units * KEY_UNIT + (units - 1.0) * KEY_GAP;
+                if (x..x + w).contains(&p[0]) && (y..y + KEY_HEIGHT).contains(&p[1]) {
                     self.row = r;
                     self.col = c;
                     return self.press();
@@ -296,13 +311,9 @@ impl Keyboard {
     /// Draw the keyboard across the bottom of the screen, or the top when
     /// the field it types into is in the lower half.
     pub fn draw(&self, ui: &mut Ui, at_top: bool, glyphs: GlyphStyle) {
-        const UNIT: f32 = 50.0;
-        const GAP: f32 = 6.0;
-        const KEY_H: f32 = 38.0;
-        let width = 10.0 * UNIT + 9.0 * GAP;
-        let height = 5.0 * KEY_H + 4.0 * GAP + 24.0 + 30.0;
-        let x0 = ((ui.w - width) / 2.0).round();
-        let y0 = if at_top { 16.0 } else { ui.h - height - 16.0 };
+        let width = KEYBOARD_WIDTH;
+        let height = KEYBOARD_HEIGHT;
+        let (x0, y0) = keyboard_origin(ui.w, ui.h, at_top);
         ui.rounded(
             x0 - 12.0,
             y0 - 12.0,
@@ -320,11 +331,11 @@ impl Keyboard {
             color::BORDER,
         );
         for (r, row) in self.rows().iter().enumerate() {
-            let y = y0 + r as f32 * (KEY_H + GAP);
+            let y = y0 + r as f32 * (KEY_HEIGHT + KEY_GAP);
             for (i, (key, units)) in row.iter().enumerate() {
                 let (left, _) = Self::span(row, i);
-                let x = x0 + left * (UNIT + GAP);
-                let w = units * UNIT + (units - 1.0) * GAP;
+                let x = x0 + left * (KEY_UNIT + KEY_GAP);
+                let w = units * KEY_UNIT + (units - 1.0) * KEY_GAP;
                 let focused = r == self.row && i == self.col;
                 let lit = matches!(key, Key::Shift) && (self.shift || self.caps)
                     || matches!(key, Key::Layer) && self.symbols;
@@ -335,7 +346,7 @@ impl Keyboard {
                 } else {
                     (color::RAISED, color::TEXT)
                 };
-                ui.rounded(x, y, w, KEY_H, ui_theme::RADIUS, plate);
+                ui.rounded(x, y, w, KEY_HEIGHT, ui_theme::RADIUS, plate);
                 let label = match key {
                     Key::Char(ch) => self.letter(*ch),
                     Key::Shift if self.caps => "CAPS".into(),
@@ -350,7 +361,7 @@ impl Keyboard {
                 ui.text_line(
                     Face::Medium,
                     ui_theme::BODY,
-                    KEY_H,
+                    KEY_HEIGHT,
                     x + ((w - lw) / 2.0).round(),
                     y,
                     ink,
@@ -379,7 +390,7 @@ impl Keyboard {
             Face::Regular,
             ui_theme::SMALL,
             x0 + width / 2.0,
-            y0 + 5.0 * (KEY_H + GAP) + 2.0,
+            y0 + KEY_ROWS * (KEY_HEIGHT + KEY_GAP) + 2.0,
             color::MUTED,
             &line.join("   "),
         );
@@ -404,6 +415,14 @@ mod tests {
         // must not activate Done.
         assert_eq!(k.touch(1280.0, 720.0, false, [840.0, 610.0]), None);
         assert_eq!(k.touch(1280.0, 720.0, false, [20.0, 20.0]), None);
+    }
+
+    #[test]
+    fn draw_and_hit_testing_share_the_same_panel_origin() {
+        assert_eq!(keyboard_origin(1280.0, 720.0, false), (363.0, 436.0));
+        assert_eq!(keyboard_origin(1280.0, 720.0, true), (363.0, 16.0));
+        assert_eq!(KEYBOARD_WIDTH, 554.0);
+        assert_eq!(KEYBOARD_HEIGHT, 268.0);
     }
 
     #[test]
