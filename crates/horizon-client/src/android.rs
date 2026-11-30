@@ -1139,6 +1139,22 @@ mod input {
 
 pub use input::{MouseEvent, keyboard_used, pad_state, take_mouse_events};
 
+/// Physical keyboard IDs Android reported as disconnected (StarlingActivity).
+static REMOVED_KEYBOARDS: std::sync::Mutex<Vec<i32>> = std::sync::Mutex::new(Vec::new());
+
+/// Queue a keyboard removal from Android's UI thread for the game thread.
+pub fn note_keyboard_removed(device_id: i32) {
+    let mut removed = REMOVED_KEYBOARDS.lock().unwrap_or_else(|e| e.into_inner());
+    if !removed.contains(&device_id) {
+        removed.push(device_id);
+    }
+}
+
+/// Take physical keyboard removals since the previous game-loop poll.
+pub fn take_removed_keyboards() -> Vec<i32> {
+    std::mem::take(&mut *REMOVED_KEYBOARDS.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
 /// Android took the captured pointer back while the game held it (StarlingActivity).
 static POINTER_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
