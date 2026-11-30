@@ -275,8 +275,8 @@ impl Keyboard {
     /// Touch the same key rectangles used by draw, in Ui coordinates.
     pub fn touch(&mut self, width: f32, height: f32, at_top: bool, p: [f32; 2]) -> Option<Output> {
         let x0 = ((width - 554.0) / 2.0).round();
-        // Keep hit testing aligned with draw(): 5 rows × 38 px + 4 gaps × 6 px + 54 px footer/padding.
-        let y0 = if at_top { 16.0 } else { height - 264.0 - 16.0 };
+        // Match draw(): 5 rows × 38 px + 4 gaps × 6 px + 24 px hints + 30 px padding.
+        let y0 = if at_top { 16.0 } else { height - 268.0 - 16.0 };
         for (r, row) in self.rows().iter().enumerate() {
             for (c, (_, units)) in row.iter().enumerate() {
                 let (left, _) = Self::span(row, c);
@@ -400,9 +400,9 @@ mod tests {
             k.touch(1280.0, 720.0, false, [840.0, 635.0]),
             Some(Output::Enter)
         );
-        // The drawn bottom row starts at y=616; the 2 px gap above it
-        // must not activate Done (the old hitbox was shifted 4 px upward).
-        assert_eq!(k.touch(1280.0, 720.0, false, [840.0, 614.0]), None);
+        // The drawn bottom row starts at y=612; the 2 px gap above it
+        // must not activate Done.
+        assert_eq!(k.touch(1280.0, 720.0, false, [840.0, 610.0]), None);
         assert_eq!(k.touch(1280.0, 720.0, false, [20.0, 20.0]), None);
     }
 
