@@ -9171,7 +9171,9 @@ impl Game<'_> {
                 for key in released {
                     self.rejected_keys.remove(&key);
                     if let Err(error) = self.mapped_key_event(key, false, false) {
-                        log::warn!("could not release key {key:?} from disconnected keyboard: {error}");
+                        log::warn!(
+                            "could not release key {key:?} from disconnected keyboard: {error}"
+                        );
                     }
                 }
                 let modifiers = horizon_client::input_mode::held_modifiers(&self.physical_keys);
@@ -9179,14 +9181,18 @@ impl Game<'_> {
             }
         }
 
-
         if self.platform_keypad_event(event_loop, &mut event) {
             return;
         }
 
         #[cfg(target_os = "android")]
         let suppress_shared_release =
-            if let WindowEvent::KeyboardInput { device_id, event: key_event, .. } = &event {
+            if let WindowEvent::KeyboardInput {
+                device_id,
+                event: key_event,
+                ..
+            } = &event
+            {
                 if let PhysicalKey::Code(key) = key_event.physical_key {
                     track_android_keyboard_key(
                         &mut self.android_physical_keys,
@@ -9205,7 +9211,6 @@ impl Game<'_> {
         if suppress_shared_release {
             return;
         }
-
 
         let pressed = match &event {
             WindowEvent::KeyboardInput { event, .. } => {
@@ -12055,9 +12060,27 @@ mod android_keyboard_state_tests {
         let key = KeyCode::KeyW;
         let mut devices = HashMap::new();
         let mut physical = HashSet::new();
-        assert!(!track_android_keyboard_key(&mut devices, &mut physical, 10, key, true));
-        assert!(!track_android_keyboard_key(&mut devices, &mut physical, 20, key, true));
-        assert!(track_android_keyboard_key(&mut devices, &mut physical, 10, key, false));
+        assert!(!track_android_keyboard_key(
+            &mut devices,
+            &mut physical,
+            10,
+            key,
+            true,
+        ));
+        assert!(!track_android_keyboard_key(
+            &mut devices,
+            &mut physical,
+            20,
+            key,
+            true,
+        ));
+        assert!(track_android_keyboard_key(
+            &mut devices,
+            &mut physical,
+            10,
+            key,
+            false,
+        ));
         assert!(physical.contains(&key));
         assert_eq!(release_android_keyboard(&mut devices, &mut physical, 20), vec![key]);
         assert!(!physical.contains(&key));
