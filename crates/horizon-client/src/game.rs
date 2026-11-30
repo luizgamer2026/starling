@@ -1115,6 +1115,9 @@ struct Game<'a> {
     keys: horizon_client::held::HeldKeys,
     // Physical input is separate from remapped and toggled movement keys.
     physical_keys: HashSet<KeyCode>,
+    /// Android's physical keyboard keys, grouped by Android input-device ID.
+    #[cfg(target_os = "android")]
+    android_physical_keys: HashMap<i32, HashSet<KeyCode>>,
     /// Keys whose first press a mod cancelled (`key_mapping_pre`): their repeats are never held.
     rejected_keys: HashSet<KeyCode>,
     physical_buttons: HashSet<MouseButton>,
@@ -9156,6 +9159,66 @@ impl Game<'_> {
     /// it a handler both can call and a `gamepad::Route` (screenshot and fullscreen do this). A
     /// screen's own raw keys, text and mods' key hooks stay raw on purpose.
     fn handle_window_event_inner(&mut self, event_loop: &dyn EventLoopCtl, mut event: WindowEvent) {
+        #[cfg(target_os = "android")]
+        {
+            // Android reports removals on the UI thread; drain them on the game thread.
+            for device_id in crate::android::take_removed_keyboards() {
+                if let Some(keys) = self.android_physical_keys.remove(&device_id) {
+                    for key in keys {
+                        let held_elsewhere = self.android_physical_keys
+                            .values()
+                            .any(|device_keys| device_keys.contains(&key));
+                        if !held_elsewhere {
+                            self.physical_keys.remove(&key);
+                            self.rejected_keys.remove(&key);
+                            self.keys.remove(&key);
+                            if let Err(error) = self.mapped_key_event(key, false, false) {
+                                log::warn!("could not release key {key:?} from disconnected keyboard: {error}");
+                            }
+                        }
+                    }
+                    let modifiers = horizon_client::input_mode::held_modifiers(&self.physical_keys);
+                    self.update_modifiers(modifiers);
+                }
+            }
+        }
+
+        #[cfg(target_os = "android")]
+        let suppress_shared_release = if let WindowEvent::KeyboardInput { device_id, event: key_event, .. } = &event {
+            if let PhysicalKey::Code(key) = key_event.physical_key {
+                let id = device_id.android_raw_id();
+                if key_event.state == ElementState::Pressed {
+                    self.android_physical_keys.entry(id).or_default().insert(key);
+                    self.physical_keys.insert(key);
+                    false
+                } else {
+                    if let Some(keys) = self.android_physical_keys.get_mut(&id) {
+                        keys.remove(&key);
+                        if keys.is_empty() {
+                            self.android_physical_keys.remove(&id);
+                        }
+                    }
+                    let held_elsewhere = self.android_physical_keys
+                        .values()
+                        .any(|device_keys| device_keys.contains(&key));
+                    if held_elsewhere {
+                        true
+                    } else {
+                        self.physical_keys.remove(&key);
+                        false
+                    }
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        #[cfg(target_os = "android")]
+        if suppress_shared_release {
+            return;
+        }
+
         if self.platform_keypad_event(event_loop, &mut event) {
             return;
         }
@@ -9173,6 +9236,8 @@ impl Game<'_> {
         if let WindowEvent::Focused(false) = &event {
             self.modifiers = winit::keyboard::ModifiersState::empty();
             self.physical_keys.clear();
+            #[cfg(target_os = "android")]
+            self.android_physical_keys.clear();
             self.physical_buttons.clear();
             self.drag_button = None;
         }
@@ -10901,6 +10966,8 @@ impl<'a> Game<'a> {
             },
             keys: Default::default(),
             physical_keys: HashSet::new(),
+            #[cfg(target_os = "android")]
+            android_physical_keys: HashMap::new(),
             rejected_keys: HashSet::new(),
             physical_buttons: HashSet::new(),
             drag_button: None,
