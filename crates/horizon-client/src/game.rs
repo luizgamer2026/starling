@@ -11997,6 +11997,7 @@ fn write_level_for_role(
 
 const MOBILE_PLATFORM: bool = cfg!(target_os = "android");
 
+#[cfg(any(target_os = "android", test))]
 /// Track one Android keyboard's physical key. Returns true when its release must be
 /// suppressed because another keyboard still holds the same key.
 fn track_android_keyboard_key(
@@ -12030,6 +12031,7 @@ fn track_android_keyboard_key(
     }
 }
 
+#[cfg(any(target_os = "android", test))]
 /// Remove one disconnected keyboard and return only keys no remaining keyboard holds.
 fn release_android_keyboard(
     by_device: &mut HashMap<i32, HashSet<KeyCode>>,
