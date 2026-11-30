@@ -7,6 +7,19 @@ pub(super) fn follow_named_keymap(
     physical_key: &mut PhysicalKey,
 ) {
     use winit::keyboard::{Key, NamedKey};
+
+    // Android keyboards with non-US layouts may report a character (for
+    // example '/' produced by Shift+7 on a Brazilian layout) while the
+    // physical key code remains Digit7. Minecraft's default command binding
+    // is key.keyboard.slash, so preserve the character meaning for this key.
+    // Both '/' and '?' are produced by the same slash key on common layouts.
+    if let Key::Character(character) = logical_key {
+        if character.as_str() == "/" || character.as_str() == "?" {
+            *physical_key = PhysicalKey::Code(KeyCode::Slash);
+            return;
+        }
+    }
+
     if let Key::Named(named) = logical_key {
         let code = match named {
             NamedKey::Escape => KeyCode::Escape,
@@ -127,4 +140,25 @@ pub(super) fn drop_held_behind_dialog(
 /// there (#5378).
 pub(super) fn container_key_clones(button: MouseButton, action: KeyAction) -> bool {
     button == MouseButton::Middle && action != KeyAction::Release
+}
+
+
+#[cfg(test)]
+mod slash_layout_tests {
+    use super::follow_named_keymap;
+    use winit::keyboard::{Key, KeyCode, PhysicalKey};
+
+    #[test]
+    fn slash_character_uses_minecraft_slash_binding_on_non_us_layouts() {
+        let mut physical = PhysicalKey::Code(KeyCode::Digit7);
+        follow_named_keymap(&Key::Character("/".into()), &mut physical);
+        assert_eq!(physical, PhysicalKey::Code(KeyCode::Slash));
+    }
+
+    #[test]
+    fn question_mark_uses_the_same_slash_key_binding() {
+        let mut physical = PhysicalKey::Code(KeyCode::Digit7);
+        follow_named_keymap(&Key::Character("?".into()), &mut physical);
+        assert_eq!(physical, PhysicalKey::Code(KeyCode::Slash));
+    }
 }
