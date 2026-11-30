@@ -273,6 +273,27 @@ final class TextMirror extends EditText {
     private boolean key(KeyEvent event) {
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         int code = event.getKeyCode();
+
+        // Some Android IMEs and physical keyboards send '/' as a key event
+        // instead of committing it as text. Letting that event fall through
+        // EditText.dispatchKeyEvent can lose the character on the game's
+        // mirrored editor. Insert its Unicode value directly so the Brazilian
+        // layout's Shift+7 '/' (and Shift+7 '?' where applicable) is preserved.
+        if (code == KeyEvent.KEYCODE_SLASH) {
+            if (down) {
+                int unicode = event.getUnicodeChar();
+                char character = unicode == 0 ? '/' : (char) unicode;
+                int start = Math.max(0, getSelectionStart());
+                int end = Math.max(0, getSelectionEnd());
+                getText().replace(Math.min(start, end), Math.max(start, end),
+                        String.valueOf(character));
+                int cursor = Math.min(start, end) + 1;
+                android.text.Selection.setSelection(getText(), cursor);
+                flush();
+            }
+            return true;
+        }
+
         boolean game;
         switch (code) {
             case KeyEvent.KEYCODE_ENTER:
