@@ -229,7 +229,9 @@ impl Keyboard {
         }
     }
     fn letter(&self, ch: char) -> String {
-        if self.shift || self.caps {
+        // The symbols layer is literal: Shift/Caps must not transform Unicode
+        // punctuation or expand characters such as ß into multiple letters.
+        if !self.symbols && (self.shift || self.caps) {
             ch.to_uppercase().collect()
         } else {
             ch.to_string()
