@@ -492,4 +492,25 @@ mod tests {
         assert_eq!(k.button(Button::East), Some(Output::Close));
         assert_eq!(k.button(Button::Start), Some(Output::Enter));
     }
+    #[test]
+    fn symbols_layer_emits_every_symbol_and_shift_does_not_corrupt_symbols() {
+        let expected = [
+            "1234567890",
+            "/\\_=+[]{}|",
+            ";:\"<>?~\`§°",
+            "éèàçùüöäßñ",
+        ];
+        let mut k = Keyboard::default();
+        k.symbols = true;
+        for (row, chars) in expected.iter().enumerate() {
+            for (col, ch) in chars.chars().enumerate() {
+                k.row = row;
+                k.col = col;
+                assert_eq!(k.press(), Some(Output::Text(ch.to_string())), "row {row}, col {col}");
+                k.shift = true;
+                assert_eq!(k.press(), Some(Output::Text(ch.to_string())), "shifted symbol row {row}, col {col}");
+            }
+        }
+    }
+
 }
