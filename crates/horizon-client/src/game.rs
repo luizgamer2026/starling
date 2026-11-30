@@ -9171,7 +9171,6 @@ impl Game<'_> {
                         if !held_elsewhere {
                             self.physical_keys.remove(&key);
                             self.rejected_keys.remove(&key);
-                            self.keys.remove(&key);
                             if let Err(error) = self.mapped_key_event(key, false, false) {
                                 log::warn!("could not release key {key:?} from disconnected keyboard: {error}");
                             }
@@ -9181,6 +9180,11 @@ impl Game<'_> {
                     self.update_modifiers(modifiers);
                 }
             }
+        }
+
+
+        if self.platform_keypad_event(event_loop, &mut event) {
+            return;
         }
 
         #[cfg(target_os = "android")]
@@ -9219,9 +9223,6 @@ impl Game<'_> {
             return;
         }
 
-        if self.platform_keypad_event(event_loop, &mut event) {
-            return;
-        }
 
         let pressed = match &event {
             WindowEvent::KeyboardInput { event, .. } => {
