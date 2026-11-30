@@ -196,6 +196,16 @@ extern "system" fn Java_io_github_juanluci_starling_TextMirror_onMirrorKey(
     horizon_client::android::mirror_key(code);
 }
 
+/// `StarlingActivity.onKeyboardRemoved`, called when Android removes a physical keyboard.
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_onKeyboardRemoved(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    device_id: i32,
+) {
+    horizon_client::android::note_keyboard_removed(device_id);
+}
+
 /// `StarlingActivity.onPointerCaptureLost`, called on the UI thread.
 #[unsafe(no_mangle)]
 extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_onPointerCaptureLost(
