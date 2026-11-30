@@ -9188,36 +9188,40 @@ impl Game<'_> {
         }
 
         #[cfg(target_os = "android")]
-        let suppress_shared_release = if let WindowEvent::KeyboardInput { device_id, event: key_event, .. } = &event {
-            if let PhysicalKey::Code(key) = key_event.physical_key {
-                let id = device_id.android_raw_id();
-                if key_event.state == ElementState::Pressed {
-                    self.android_physical_keys.entry(id).or_default().insert(key);
-                    self.physical_keys.insert(key);
-                    false
-                } else {
-                    if let Some(keys) = self.android_physical_keys.get_mut(&id) {
-                        keys.remove(&key);
-                        if keys.is_empty() {
+        let suppress_shared_release =
+            if let WindowEvent::KeyboardInput { device_id, event: key_event, .. } = &event {
+                if let PhysicalKey::Code(key) = key_event.physical_key {
+                    let id = device_id.android_raw_id();
+                    if key_event.state == ElementState::Pressed {
+                        self.android_physical_keys.entry(id).or_default().insert(key);
+                        self.physical_keys.insert(key);
+                        false
+                    } else {
+                        let remove_device = if let Some(keys) = self.android_physical_keys.get_mut(&id) {
+                            keys.remove(&key);
+                            keys.is_empty()
+                        } else {
+                            false
+                        };
+                        if remove_device {
                             self.android_physical_keys.remove(&id);
                         }
+                        let held_elsewhere = self.android_physical_keys
+                            .values()
+                            .any(|device_keys| device_keys.contains(&key));
+                        if held_elsewhere {
+                            true
+                        } else {
+                            self.physical_keys.remove(&key);
+                            false
+                        }
                     }
-                    let held_elsewhere = self.android_physical_keys
-                        .values()
-                        .any(|device_keys| device_keys.contains(&key));
-                    if held_elsewhere {
-                        true
-                    } else {
-                        self.physical_keys.remove(&key);
-                        false
-                    }
+                } else {
+                    false
                 }
             } else {
                 false
-            }
-        } else {
-            false
-        };
+            };
         #[cfg(target_os = "android")]
         if suppress_shared_release {
             return;
