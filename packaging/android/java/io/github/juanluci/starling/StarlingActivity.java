@@ -16,6 +16,9 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.hardware.input.InputManager;
+import java.util.HashSet;
+import java.util.Set;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
@@ -148,6 +151,34 @@ public class StarlingActivity extends NativeActivity {
 
     /** Android took back the pointer the game had captured (android_lib.rs). */
     private static native void onPointerCaptureLost();
+
+    /** A physical keyboard was removed; its ID matches winit's Android key events. */
+    private static native void onKeyboardRemoved(int deviceId);
+
+    private InputManager inputManager;
+    private final Set<Integer> keyboardDeviceIds = new HashSet<>();
+    private final InputManager.InputDeviceListener inputDeviceListener =
+            new InputManager.InputDeviceListener() {
+                private void updateKeyboard(int deviceId) {
+                    InputDevice device = InputDevice.getDevice(deviceId);
+                    if (device != null && device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_NONE) {
+                        keyboardDeviceIds.add(deviceId);
+                    } else {
+                        keyboardDeviceIds.remove(deviceId);
+                    }
+                }
+                @Override public void onInputDeviceAdded(int deviceId) {
+                    updateKeyboard(deviceId);
+                }
+                @Override public void onInputDeviceChanged(int deviceId) {
+                    updateKeyboard(deviceId);
+                }
+                @Override public void onInputDeviceRemoved(int deviceId) {
+                    if (keyboardDeviceIds.remove(deviceId)) {
+                        onKeyboardRemoved(deviceId);
+                    }
+                }
+            };
 
     /** The launcher's picker answered: its request, its result code and the document (android_lib.rs). */
     private native void nativeDocumentResult(int request, int result, String uri);
@@ -285,12 +316,25 @@ public class StarlingActivity extends NativeActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (inputManager == null) {
+            inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
+        }
+        if (inputManager != null) {
+            for (int deviceId : inputManager.getInputDeviceIds()) {
+                inputDeviceListener.onInputDeviceAdded(deviceId);
+            }
+            inputManager.registerInputDeviceListener(inputDeviceListener, null);
+        }
         displayPreferences.listen(true);
         displayPreferences.layout();
     }
 
     @Override
     protected void onPause() {
+        if (inputManager != null) {
+            inputManager.unregisterInputDeviceListener(inputDeviceListener);
+            keyboardDeviceIds.clear();
+        }
         displayPreferences.listen(false);
         super.onPause();
     }
