@@ -447,6 +447,12 @@ pub enum WindowEvent {
 pub struct DeviceId(pub(crate) platform_impl::DeviceId);
 
 impl DeviceId {
+    /// Android's numeric input-device identifier, matching `InputDevice.getId()`.
+    #[cfg(target_os = "android")]
+    pub fn android_raw_id(self) -> i32 {
+        self.0.raw_id()
+    }
+
     /// Returns a dummy id, useful for unit testing.
     ///
     /// # Notes
