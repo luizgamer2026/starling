@@ -14,6 +14,7 @@ horizon-prepare makes from the player's own copy are made on the phone, or copie
     python3 packaging/android/build_apk.py --zip           # and a zip of it to send
     python3 packaging/android/build_apk.py --dev           # Starling Dev, beside the release
     python3 packaging/android/build_apk.py --preview       # Starling Preview, the organisation's CI build
+    python3 packaging/android/build_apk.py --rust-client   # Rust Client, installed beside Starling
 
 Needs the Android SDK (ANDROID_HOME, else the default folder) with the build-tools, platform and
 NDK pinned below, the aarch64-linux-android Rust target, cargo-ndk and a JDK (javac, keytool,
@@ -37,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 
 APPLICATION_ID = "io.github.juanluci.starling"
 LABEL = "Starling"
-# --dev and --preview: an app of its own, installed beside the release (which a build signed with
+# --dev, --preview and --rust-client: apps of their own, installed beside the release (which a build signed with
 # another key cannot install over), with its own folder (StarlingActivity.sharedFolder: StarlingDev,
 # StarlingPreview) and its own sign-in and game files. Preview is what starling-client/starling's
 # CI builds, signed with that repository's test key: the release key stays out of it.
@@ -352,7 +353,7 @@ def compile_java(build_tools, android_jar, out):
 
 
 def version_name(variant):
-    """The APK's versionName: the release's VERSION_NAME, and a test build's (Preview, Dev) with
+    """The APK's versionName: the release's VERSION_NAME, and a variant build's (Preview, Dev, Rust Client) with
     its variant and commit after it. Compile asks the native-mod build service for the game of this
     version, and the service has the released versions' code only: a test build numbered as the
     release got that release's game in place of its own (NativeMods.chosen loaded it)."""
