@@ -169,8 +169,11 @@ public class StarlingActivity extends NativeActivity {
                 : context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                         == PackageManager.PERMISSION_GRANTED;
         String id = context.getPackageName();
+        // Keep each install's worlds, settings and resource packs isolated. The Rust Client
+        // is a separate application variant and must never reuse Starling's shared folder.
         String name = id.endsWith(".dev") ? "StarlingDev"
-                : id.endsWith(".preview") ? "StarlingPreview" : "Starling";
+                : id.endsWith(".preview") ? "StarlingPreview"
+                : id.endsWith(".rustclient") ? "RustClient" : "Starling";
         return allowed
                 ? new File(Environment.getExternalStorageDirectory(), name).getPath()
                 : null;
