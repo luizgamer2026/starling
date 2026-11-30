@@ -282,12 +282,14 @@ final class TextMirror extends EditText {
         if (code == KeyEvent.KEYCODE_SLASH) {
             if (down) {
                 int unicode = event.getUnicodeChar();
-                char character = unicode == 0 ? '/' : (char) unicode;
+                String character = unicode == 0
+                        ? "/"
+                        : new String(Character.toChars(unicode));
                 int start = Math.max(0, getSelectionStart());
                 int end = Math.max(0, getSelectionEnd());
-                getText().replace(Math.min(start, end), Math.max(start, end),
-                        String.valueOf(character));
-                int cursor = Math.min(start, end) + 1;
+                getText().replace(Math.min(start, end), Math.max(start, end), character);
+                // Selection indices are UTF-16 offsets, not Unicode code points.
+                int cursor = Math.min(start, end) + character.length();
                 android.text.Selection.setSelection(getText(), cursor);
                 flush();
             }
