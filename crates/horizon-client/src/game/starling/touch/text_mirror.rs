@@ -753,6 +753,22 @@ mod tests {
     }
 
     #[test]
+    fn unicode_edits_keep_cursor_and_selection_in_code_points() {
+        let mut edit = EditBox::new(0.0, 0.0, 200.0, 20.0);
+        edit.max_length = 8;
+
+        // The emoji occupies two UTF-16 code units but one Rust character.
+        edit_box_set(&mut edit, "A😀éB", 3, 1);
+        assert_eq!(edit.value, "A😀éB");
+        assert_eq!((edit.cursor, edit.highlight), (3, 1));
+
+        // Replacing a selected range must keep both endpoints on character boundaries.
+        edit_box_set(&mut edit, "A😀Z", 2, 1);
+        assert_eq!(edit.value, "A😀Z");
+        assert_eq!((edit.cursor, edit.highlight), (2, 1));
+    }
+
+    #[test]
     fn android_keys_the_editor_passes_on() {
         assert_eq!(android_key(67), Some(KeyCode::Backspace));
         assert_eq!(android_key(19), Some(KeyCode::ArrowUp));
