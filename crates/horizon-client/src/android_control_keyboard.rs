@@ -166,6 +166,377 @@ const SYMBOLS: [Row; 5] = [
     BOTTOM,
 ];
 
+
+/// Shifted punctuation for the symbols layer, matching common keyboard pairs.
+fn shifted_symbol(ch: char) -> Option<char> {
+    match ch {
+        '!' => Some('1'), '@' => Some('2'), '#' => Some('3'), '
+#[derive(Clone, Debug, PartialEq)]
+pub struct Keyboard {
+    row: usize,
+    col: usize,
+    symbols: bool,
+    /// The next letter is upper case (Shift), or every letter (double Shift).
+    shift: bool,
+    caps: bool,
+}
+impl Default for Keyboard {
+    fn default() -> Self {
+        // Focus starts on `q`.
+        Self {
+            row: 1,
+            col: 0,
+            symbols: false,
+            shift: false,
+            caps: false,
+        }
+    }
+}
+
+impl Keyboard {
+    fn rows(&self) -> &'static [Row; 5] {
+        if self.symbols { &SYMBOLS } else { &LETTERS }
+    }
+    /// A key's left edge and width in key units.
+    fn span(row: Row, col: usize) -> (f32, f32) {
+        let left: f32 = row[..col].iter().map(|k| k.1).sum();
+        (left, row[col].1)
+    }
+    fn key(&self) -> Key {
+        self.rows()[self.row][self.col].0
+    }
+    /// A D-pad step: across a row with wrap-around; up and down to the key
+    /// under the focused key's centre (wrapping top and bottom).
+    pub fn step(&mut self, button: Button) {
+        let rows = self.rows();
+        let row = rows[self.row];
+        match button {
+            Button::DPadLeft => self.col = (self.col + row.len() - 1) % row.len(),
+            Button::DPadRight => self.col = (self.col + 1) % row.len(),
+            Button::DPadUp | Button::DPadDown => {
+                let (left, width) = Self::span(row, self.col);
+                let centre = left + width / 2.0;
+                self.row = if button == Button::DPadUp {
+                    (self.row + rows.len() - 1) % rows.len()
+                } else {
+                    (self.row + 1) % rows.len()
+                };
+                let next = rows[self.row];
+                self.col = (0..next.len())
+                    .find(|&i| {
+                        let (l, w) = Self::span(next, i);
+                        centre < l + w
+                    })
+                    .unwrap_or(next.len() - 1);
+            }
+            _ => {}
+        }
+    }
+    fn letter(&self, ch: char) -> String {
+        if self.symbols {
+            if self.shift {
+                shifted_symbol(ch).unwrap_or(ch).to_string()
+            } else {
+                ch.to_string()
+            }
+        } else if self.shift || self.caps {
+            ch.to_uppercase().collect()
+        } else {
+            ch.to_string()
+        }
+    }
+    /// A pressed: the focused key's output (Shift and the symbols switch only
+    /// change the keyboard).
+    pub fn press(&mut self) -> Option<Output> {
+        match self.key() {
+            Key::Char(ch) => {
+                let text = self.letter(ch);
+                self.shift = false;
+                Some(Output::Text(text))
+            }
+            Key::Shift => {
+                // Shift, then Shift again locks capitals; a third press lets go.
+                (self.shift, self.caps) = match (self.shift, self.caps) {
+                    (false, false) => (true, false),
+                    (true, false) => (false, true),
+                    _ => (false, false),
+                };
+                None
+            }
+            Key::Layer => {
+                self.symbols = !self.symbols;
+                self.col = self.col.min(self.rows()[self.row].len() - 1);
+                None
+            }
+            Key::Space => {
+                self.shift = false;
+                Some(Output::Text(" ".into()))
+            },
+            Key::Backspace => Some(Output::Backspace),
+            Key::Done => Some(Output::Enter),
+        }
+    }
+    /// A pad button while the keyboard is open; `None` when it does nothing
+    /// to the field (moving, Shift).
+    pub fn button(&mut self, button: Button) -> Option<Output> {
+        match button {
+            Button::South => self.press(),
+            Button::West => Some(Output::Backspace),
+            Button::North => Some(Output::Text(" ".into())),
+            Button::Start => Some(Output::Enter),
+            Button::East => Some(Output::Close),
+            Button::LeftStick | Button::LeftTrigger => {
+                self.shift = !self.shift;
+                None
+            }
+            Button::RightBumper | Button::LeftBumper => {
+                self.symbols = !self.symbols;
+                self.col = self.col.min(self.rows()[self.row].len() - 1);
+                None
+            }
+            Button::DPadUp | Button::DPadDown | Button::DPadLeft | Button::DPadRight => {
+                self.step(button);
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// Touch the same key rectangles used by draw, in Ui coordinates.
+    pub fn touch(&mut self, width: f32, height: f32, at_top: bool, p: [f32; 2]) -> Option<Output> {
+        let (x0, y0) = keyboard_origin(width, height, at_top);
+        for (r, row) in self.rows().iter().enumerate() {
+            for (c, (_, units)) in row.iter().enumerate() {
+                let (left, _) = Self::span(row, c);
+                let x = x0 + left * (KEY_UNIT + KEY_GAP);
+                let y = y0 + r as f32 * (KEY_HEIGHT + KEY_GAP);
+                let w = units * KEY_UNIT + (units - 1.0) * KEY_GAP;
+                if (x..x + w).contains(&p[0]) && (y..y + KEY_HEIGHT).contains(&p[1]) {
+                    self.row = r;
+                    self.col = c;
+                    return self.press();
+                }
+            }
+        }
+        None
+    }
+
+    /// Draw the keyboard across the bottom of the screen, or the top when
+    /// the field it types into is in the lower half.
+    pub fn draw(&self, ui: &mut Ui, at_top: bool, glyphs: GlyphStyle) {
+        let width = KEYBOARD_WIDTH;
+        let height = KEYBOARD_HEIGHT;
+        let (x0, y0) = keyboard_origin(ui.w, ui.h, at_top);
+        ui.rounded(
+            x0 - 12.0,
+            y0 - 12.0,
+            width + 24.0,
+            height,
+            ui_theme::RADIUS_PLATE,
+            color::with_alpha(color::BG, 0.94),
+        );
+        ui.border(
+            x0 - 12.0,
+            y0 - 12.0,
+            width + 24.0,
+            height,
+            ui_theme::RADIUS_PLATE,
+            color::BORDER,
+        );
+        for (r, row) in self.rows().iter().enumerate() {
+            let y = y0 + r as f32 * (KEY_HEIGHT + KEY_GAP);
+            for (i, (key, units)) in row.iter().enumerate() {
+                let (left, _) = Self::span(row, i);
+                let x = x0 + left * (KEY_UNIT + KEY_GAP);
+                let w = units * KEY_UNIT + (units - 1.0) * KEY_GAP;
+                let focused = r == self.row && i == self.col;
+                let lit = matches!(key, Key::Shift) && (self.shift || self.caps)
+                    || matches!(key, Key::Layer) && self.symbols;
+                let (plate, ink) = if focused {
+                    (color::ACCENT, color::ON_ACCENT)
+                } else if lit {
+                    (color::HOVER, color::TEXT)
+                } else {
+                    (color::RAISED, color::TEXT)
+                };
+                ui.rounded(x, y, w, KEY_HEIGHT, ui_theme::RADIUS, plate);
+                let label = match key {
+                    Key::Char(ch) => self.letter(*ch),
+                    Key::Shift if self.caps => "CAPS".into(),
+                    Key::Shift => "Shift".into(),
+                    Key::Layer if self.symbols => "abc".into(),
+                    Key::Layer => "&123".into(),
+                    Key::Space => "Space".into(),
+                    Key::Backspace => "Delete".into(),
+                    Key::Done => "Done".into(),
+                };
+                let lw = ui.measure(Face::Medium, ui_theme::BODY, &label);
+                ui.text_line(
+                    Face::Medium,
+                    ui_theme::BODY,
+                    KEY_HEIGHT,
+                    x + ((w - lw) / 2.0).round(),
+                    y,
+                    ink,
+                    &label,
+                );
+            }
+        }
+        // Upstream names a button only by the job it does in menus (pad_glyph::Glyph).
+        use horizon_client_input::gamepad::MenuJob;
+        use horizon_client_render::pad_glyph::{Glyph, Glyphs};
+        let shown = Glyphs::unheld(&Default::default(), glyphs);
+        let hints = [
+            (MenuJob::Confirm, "Type"),
+            (MenuJob::Alternate, "Delete"),
+            (MenuJob::Extra, "Space"),
+            (MenuJob::GroupPrev, "Shift"),
+            (MenuJob::PageNext, "Symbols"),
+            (MenuJob::Start, "Done"),
+            (MenuJob::Back, "Close"),
+        ];
+        let line: Vec<String> = hints
+            .iter()
+            .map(|(job, what)| format!("{} {what}", Glyph::menu(*job, shown).label()))
+            .collect();
+        ui.text_centered(
+            Face::Regular,
+            ui_theme::SMALL,
+            x0 + width / 2.0,
+            y0 + KEY_ROWS * (KEY_HEIGHT + KEY_GAP) + 2.0,
+            color::MUTED,
+            &line.join("   "),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn touch_uses_the_drawn_keyboard_rectangles() {
+        let mut k = Keyboard::default();
+        assert_eq!(
+            k.touch(1280.0, 720.0, false, [390.0, 490.0]),
+            Some(Output::Text("q".into()))
+        );
+        assert_eq!(
+            k.touch(1280.0, 720.0, false, [840.0, 635.0]),
+            Some(Output::Enter)
+        );
+        // The drawn bottom row starts at y=612; the 2 px gap above it
+        // must not activate Done.
+        assert_eq!(k.touch(1280.0, 720.0, false, [840.0, 610.0]), None);
+        assert_eq!(k.touch(1280.0, 720.0, false, [20.0, 20.0]), None);
+    }
+
+    #[test]
+    fn draw_and_hit_testing_share_the_same_panel_origin() {
+        assert_eq!(keyboard_origin(1280.0, 720.0, false), (363.0, 436.0));
+        assert_eq!(keyboard_origin(1280.0, 720.0, true), (363.0, 16.0));
+        assert_eq!(KEYBOARD_WIDTH, 554.0);
+        assert_eq!(KEYBOARD_HEIGHT, 268.0);
+    }
+
+ 
+    #[test]
+    fn symbols_shift_uses_paired_punctuation_and_is_one_shot() {
+        let mut k = Keyboard::default();
+        k.button(Button::RightBumper);
+        k.row = 0;
+        k.col = 0;
+        k.button(Button::LeftTrigger);
+        assert_eq!(k.press(), Some(Output::Text("1".into())));
+        assert!(!k.shift);
+        k.col = 1;
+        k.button(Button::LeftTrigger);
+        assert_eq!(k.press(), Some(Output::Text("2".into())));
+        k.row = 1;
+        k.col = 0;
+        k.button(Button::LeftTrigger);
+        assert_eq!(k.press(), Some(Output::Text("?".into())));
+        k.col = 1;
+        k.button(Button::LeftTrigger);
+        assert_eq!(k.press(), Some(Output::Text("|".into())));
+    }
+
+    #[test]
+    fn shifted_space_consumes_one_shot_shift() {
+        let mut k = Keyboard::default();
+        k.button(Button::LeftTrigger);
+        k.row = 4;
+        k.col = 2;
+        assert_eq!(k.press(), Some(Output::Text(" ".into())));
+        assert!(!k.shift);
+        k.row = 1;
+        k.col = 0;
+        assert_eq!(k.press(), Some(Output::Text("q".into())));
+    }
+    #[test]
+    fn rows_are_ten_units_wide() {
+        for rows in [&LETTERS, &SYMBOLS] {
+            for row in rows {
+                let units: f32 = row.iter().map(|k| k.1).sum();
+                assert_eq!(units, 10.0);
+            }
+        }
+    }
+
+    #[test]
+    fn types_shifts_and_moves() {
+        let mut k = Keyboard::default();
+        assert_eq!(k.press(), Some(Output::Text("q".into())));
+        k.step(Button::DPadRight);
+        k.button(Button::LeftTrigger);
+        assert_eq!(k.press(), Some(Output::Text("W".into())));
+        assert_eq!(k.press(), Some(Output::Text("w".into())), "one-shot shift");
+        // Left wraps to the end of the row.
+        k.col = 0;
+        k.step(Button::DPadLeft);
+        assert_eq!(k.press(), Some(Output::Text("p".into())));
+        // Down from `p` to the row of `'`, then the bottom row: `Done` sits
+        // under the right edge; up from the wide Space bar lands mid-row.
+        k.step(Button::DPadDown);
+        k.step(Button::DPadDown);
+        k.step(Button::DPadDown);
+        assert_eq!(k.press(), Some(Output::Enter));
+        k.col = 2;
+        assert_eq!(k.press(), Some(Output::Text(" ".into())));
+        k.step(Button::DPadUp);
+        assert_eq!(k.press(), Some(Output::Text("n".into())));
+        // Up from the top row wraps to the bottom row.
+        k.row = 0;
+        k.col = 0;
+        k.step(Button::DPadUp);
+        assert_eq!(k.key(), Key::Shift);
+        // Shift twice locks capitals; in symbols mode caps does not alter punctuation.
+        k.press();
+        k.press();
+        k.row = 1;
+        k.col = 0;
+        assert_eq!(k.press(), Some(Output::Text("Q".into())));
+        assert_eq!(k.press(), Some(Output::Text("Q".into())));
+        k.button(Button::RightBumper);
+        assert_eq!(k.press(), Some(Output::Text("/".into())));
+        assert_eq!(k.button(Button::West), Some(Output::Backspace));
+        assert_eq!(k.button(Button::East), Some(Output::Close));
+        assert_eq!(k.button(Button::Start), Some(Output::Enter));
+    }
+}
+ => Some('4'),
+        '%' => Some('5'), '^' => Some('6'), '&' => Some('7'), '*' => Some('8'),
+        '(' => Some('9'), ')' => Some('0'),
+        '/' => Some('?'), '\\' => Some('|'), '_' => Some('-'), '+' => Some('='),
+        '{' => Some('['), '}' => Some(']'), '|' => Some('\\'),
+        ':' => Some(';'), '"' => Some('\\''), '<' => Some(','), '>' => Some('.'),
+        '?' => Some('/'), '~' => Some('`'),
+        'é' | 'è' | 'à' | 'ç' | 'ù' | 'ü' | 'ö' | 'ä' | 'ß' | 'ñ' => {
+            ch.to_uppercase().next()
+        }
+        _ => None,
+    }
+}
+
 /// The keyboard's state while open.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Keyboard {
@@ -229,7 +600,13 @@ impl Keyboard {
         }
     }
     fn letter(&self, ch: char) -> String {
-        if self.shift || self.caps {
+        if self.symbols {
+            if self.shift {
+                shifted_symbol(ch).unwrap_or(ch).to_string()
+            } else {
+                ch.to_string()
+            }
+        } else if self.shift || self.caps {
             ch.to_uppercase().collect()
         } else {
             ch.to_string()
@@ -258,7 +635,10 @@ impl Keyboard {
                 self.col = self.col.min(self.rows()[self.row].len() - 1);
                 None
             }
-            Key::Space => Some(Output::Text(" ".into())),
+            Key::Space => {
+                self.shift = false;
+                Some(Output::Text(" ".into()))
+            },
             Key::Backspace => Some(Output::Backspace),
             Key::Done => Some(Output::Enter),
         }
