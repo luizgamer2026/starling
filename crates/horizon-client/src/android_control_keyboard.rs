@@ -258,7 +258,10 @@ impl Keyboard {
                 self.col = self.col.min(self.rows()[self.row].len() - 1);
                 None
             }
-            Key::Space => Some(Output::Text(" ".into())),
+            Key::Space => {
+                self.shift = false;
+                Some(Output::Text(" ".into()))
+            },
             Key::Backspace => Some(Output::Backspace),
             Key::Done => Some(Output::Enter),
         }
@@ -423,6 +426,20 @@ mod tests {
         assert_eq!(keyboard_origin(1280.0, 720.0, true), (363.0, 16.0));
         assert_eq!(KEYBOARD_WIDTH, 554.0);
         assert_eq!(KEYBOARD_HEIGHT, 268.0);
+    }
+
+
+    #[test]
+    fn one_shot_shift_is_consumed_by_space() {
+        let mut k = Keyboard::default();
+        k.button(Button::LeftTrigger);
+        k.row = 4;
+        k.col = 2;
+        assert_eq!(k.press(), Some(Output::Text(" ".into())));
+        assert!(!k.shift);
+        k.row = 1;
+        k.col = 0;
+        assert_eq!(k.press(), Some(Output::Text("q".into())));
     }
 
     #[test]
